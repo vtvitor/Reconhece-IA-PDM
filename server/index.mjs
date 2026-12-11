@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { studentRoutes } from './student.mjs';
 
 const file = resolve(process.env.DB_PATH || 'server/data/chamada.sqlite');
 mkdirSync(dirname(file), { recursive: true });
@@ -59,6 +60,7 @@ async function route(req,res){const path=new URL(req.url,'http://localhost').pat
     const digest=scryptSync(b.password,u?.salt||'invalid-salt',64);check(u&&timingSafeEqual(digest,Buffer.from(u.password,'hex')),401,'E-mail ou senha incorretos.');return send(res,200,issue(u));
   }
   const u=auth(req);
+  if(await studentRoutes({req,res,path,m,u,db,get,all,run,body,send,check,error,hash,throttle,rows}))return;
   if(m==='GET'&&path==='/api/me')return send(res,200,userPublic(u));
   if(m==='POST'&&path==='/api/logout'){run('DELETE FROM sessions WHERE token_hash=?',hash(u.token));return send(res,200,{ok:true});}
   if(m==='POST'&&path==='/api/push-token'){const b=await body(req);check(typeof b.token==='string'&&/^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$/.test(b.token),400,'Token inválido.');run('INSERT INTO push_tokens VALUES (?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id',b.token,u.id);return send(res,200,{ok:true});}
@@ -86,7 +88,7 @@ async function route(req,res){const path=new URL(req.url,'http://localhost').pat
     if(action==='checkin'&&m==='POST'){
       check(u.role==='aluno',403,'Apenas o aluno da chamada.');throttle(req);const b=await body(req);
       check(r.status==='pendente'&&r.code_expires>Date.now(),409,'Chamada fechada ou código expirado.');check(typeof b.code==='string'&&b.code===r.code,403,'Código incorreto.');
-      run("UPDATE attendance SET status='presente',code=NULL,code_expires=NULL WHERE id=?",id);void push(u.id,'Sua presença foi registrada.');return send(res,200,rows(u).find(x=>x.id===id));
+      throw error(403,'A confirmação pelo aluno agora exige verificação WebAuthn na versão web.');
     }
     if(action==='justification'&&['POST','PUT','DELETE'].includes(m)){
       check(u.role==='aluno',403,'Apenas o aluno pode enviar justificativa.');check(r.status==='falta',409,'A chamada não está marcada como falta.');
