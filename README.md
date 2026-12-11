@@ -16,3 +16,6 @@ Testes: `npm run test:api`. O teste com webcam depende do hardware e deve ser fe
 
 ## Diagnóstico facial
 Execute `npm run check:face` após `npm install` para verificar a biblioteca e os três modelos locais. Abra a webcam em Meu rosto, aguarde o status Pronto e só então capture. Em caso de falha, a interface informa se foi permissão, webcam, biblioteca ou carregamento de modelo.
+
+## Notificações push web
+Após `npm install`, abra Avisos > Ativar notificações, permita no navegador e use Enviar notificação de teste. O servidor gera e guarda as chaves VAPID no SQLite e verifica pendências uma vez por minuto (no máximo um lembrete por dia por inscrição). A notificação tem texto genérico; não envia informações faciais nem localização. Para receber com a página fechada, o servidor deve permanecer ligado, com conexão aos serviços push do navegador. O navegador precisa suportar Service Worker e Push API, em localhost ou HTTPS; em dispositivos Apple móveis pode ser necessário instalar o site na tela inicial (não configurado aqui). Desative em Avisos ou saia da conta. A inscrição fica vinculada à sessão e é removida quando ela expira. Não contorne bloqueios institucionais.

@@ -15,11 +15,11 @@ async function api(path,method='GET',body){const res=await fetch(path,{method,he
 function authMode(){const f=$('authForm');$('auth').querySelector('h1').textContent=creating?'Criar conta':'Entrar';$('nameField').hidden=!creating;f.elements.name.required=creating;f.elements.password.autocomplete=creating?'new-password':'current-password';$('authSubmit').textContent=creating?'Cadastrar':'Entrar';$('switchAuth').textContent=creating?'Já tenho conta':'Criar conta'}
 $('switchAuth').onclick=()=>{creating=!creating;authMode();msg()};
 $('authForm').onsubmit=async e=>{e.preventDefault();$('authSubmit').disabled=true;try{const b=Object.fromEntries(new FormData(e.target));session=await api(creating?'/api/register':'/api/login','POST',b);try{sessionStorage.setItem(KEY,JSON.stringify(session))}catch{}e.target.reset();showApp();await refresh();render();msg('Conectado.')}catch(e){fail(e)}finally{$('authSubmit').disabled=false}};
-function showApp(){if(session.user.role!=='aluno'){clearSession();throw new Error('Esta versão é exclusiva para alunos.')} $('auth').hidden=true;$('app').hidden=false;$('greeting').textContent='Olá, '+session.user.name;$('role').textContent=session.user.role==='professor'?'Professor':'Aluno';current='home'}
+function showApp(){if(session.user.role!=='aluno'){clearSession();throw new Error('Esta versão é exclusiva para alunos.')} $('auth').hidden=true;$('app').hidden=false;$('greeting').textContent='Olá, '+session.user.name;$('role').textContent=session.user.role==='professor'?'Professor':'Aluno';current=new URLSearchParams(location.search).get('page')==='notice'?'notice':'home'}
 let cameraCleanup=null;
 function stopMedia(){if(cameraCleanup){cameraCleanup();cameraCleanup=null}mediaEpoch++;if(recorder&&recorder.state!=='inactive'){recorder.onstop=null;recorder.stop()}if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;recorder=null;mediaUrls.forEach(URL.revokeObjectURL);mediaUrls=[]}
 function clearSession(){stopMedia();clearInterval(noticeTimer);noticeTimer=null;signature=null;try{sessionStorage.removeItem(KEY)}catch{}session=null;records=[];page.replaceChildren();$('app').hidden=true;$('auth').hidden=false;creating=false;authMode()}
-$('logout').onclick=async()=>{try{await api('/api/logout','POST')}catch{}finally{clearSession();msg('Sessão encerrada.')}};
+$('logout').onclick=async()=>{try{await api('/api/logout','POST')}catch{}finally{try{const reg=await navigator.serviceWorker?.getRegistration('/');await (await reg?.pushManager.getSubscription())?.unsubscribe()}catch{}clearSession();msg('Sessão encerrada.')}};
 async function refresh(){records=await api('/api/student/lessons');return records}
 async function mutate(path,method,body){await api(path,method,body);await refresh();render();msg('Registro salvo no banco de dados.')}
 $('nav').onclick=async e=>{const p=e.target.closest('button[data-page]')?.dataset.page;if(!p)return;stopMedia();current=p;msg();try{if(['home','attendance','calendar','checkin','notice'].includes(p))await refresh();render()}catch(e){fail(e)}};
@@ -188,5 +188,29 @@ function locationPage(){
  }));
  panel.append(locate,result);page.append(panel,btn('Ir para registrar presença',()=>{current='checkin';render()},'secondary'));
 }
-function notice(){page.append(node('h2','Avisos acadêmicos'));const pending=records.filter(r=>r.status==='pendente').length,absent=records.filter(r=>r.status==='falta'&&!r.reason).length;page.append(card(node('h3','Aulas a confirmar'),node('p',pending+' chamada(s) pendente(s).'),btn('Registrar presença',()=>{current='checkin';render()})),card(node('h3','Faltas sem justificativa'),node('p',absent+' falta(s) sem justificativa.'),btn('Ver frequência',()=>{current='attendance';render()})));page.append(btn('Atualizar avisos',async()=>{await refresh();render()},'secondary'))}
+function notificationPanel(){
+ const uid=session.user.id,epoch=mediaEpoch,valid=()=>session?.user.id===uid&&current==='notice'&&mediaEpoch===epoch;
+ const panel=card(node('h3','Notificações push'),node('p','Receba lembretes de aulas e faltas, mesmo com o site fechado. Os avisos não exibem seus dados pessoais.'));
+ const status=node('p','Consultando configurações…'),actions=node('div',undefined,'actions');panel.append(status,actions);page.append(panel);
+ if(!window.isSecureContext||!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){status.textContent='Este navegador não oferece notificações push.';return}
+ let enabled=false;
+ async function refreshPush(){const data=await api('/api/web-push/status');if(!valid())return;const reg=await navigator.serviceWorker.getRegistration('/');const sub=await reg?.pushManager.getSubscription();enabled=!!(data.enabled&&sub&&Notification.permission==='granted');if(!valid())return;status.textContent=enabled?'Notificações ativadas.':Notification.permission==='denied'?'Notificações bloqueadas nas permissões do navegador.':'Notificações desativadas.';actions.replaceChildren(enabled?btn('Enviar notificação de teste',async()=>{await api('/api/web-push/test','POST',{});msg('Envio aceito pelo serviço de notificações.')}):btn('Ativar notificações',activate),...(enabled?[btn('Desativar',deactivate,'secondary')]:[]))}
+ function keyBytes(key){const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'='));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
+ async function activate(){
+  if(Notification.permission==='denied')throw Error('Autorize as notificações nas configurações do navegador, se permitido.');
+  const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('Permissão de notificação não concedida.');
+  if(!valid())return;
+  const {publicKey}=await api('/api/web-push/key');
+  await navigator.serviceWorker.register('/sw.js',{scope:'/'});
+  const reg=await navigator.serviceWorker.ready;if(!valid())return;
+  const key=keyBytes(publicKey);let sub=await reg.pushManager.getSubscription();
+  if(sub){const prior=sub.options.applicationServerKey;if(!prior||new Uint8Array(prior).join(',')!==key.join(',')){await sub.unsubscribe();sub=null}}
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  if(!valid()){await sub.unsubscribe();return}
+  await api('/api/web-push/subscribe','POST',sub.toJSON());await refreshPush();msg('Notificações ativadas.')
+ }
+ async function deactivate(){await api('/api/web-push/subscribe','DELETE');const reg=await navigator.serviceWorker.getRegistration('/');const sub=await reg?.pushManager.getSubscription();if(sub)await sub.unsubscribe();await refreshPush();msg('Notificações desativadas.')}
+ refreshPush().catch(e=>{if(valid())status.textContent=e.message})
+}
+function notice(){page.append(node('h2','Avisos acadêmicos'));notificationPanel();const pending=records.filter(r=>r.status==='pendente').length,absent=records.filter(r=>r.status==='falta'&&!r.reason).length;page.append(card(node('h3','Aulas a confirmar'),node('p',pending+' chamada(s) pendente(s).'),btn('Registrar presença',()=>{current='checkin';render()})),card(node('h3','Faltas sem justificativa'),node('p',absent+' falta(s) sem justificativa.'),btn('Ver frequência',()=>{current='attendance';render()})));page.append(btn('Atualizar avisos',async()=>{await refresh();render()},'secondary'))}
 (async()=>{authMode();try{const saved=JSON.parse(sessionStorage.getItem(KEY)||'null');if(saved?.token){session=saved;await api('/api/me');showApp();await refresh();render()}}catch(e){clearSession();fail(e)}})();

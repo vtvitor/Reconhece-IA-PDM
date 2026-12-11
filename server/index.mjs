@@ -4,6 +4,7 @@ import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { studentRoutes } from './student.mjs';
+import { createWebPush } from './web-push.mjs';
 
 const file = resolve(process.env.DB_PATH || 'server/data/chamada.sqlite');
 mkdirSync(dirname(file), { recursive: true });
@@ -36,6 +37,7 @@ async function body(req){let length=0;const chunks=[];for await(const c of req){
 const attempts=new Map();
 function throttle(req){const key=req.socket.remoteAddress;const now=Date.now();if(attempts.size>10000)attempts.clear();let x=attempts.get(key);if(!x||now-x.start>60000)x={start:now,n:0};x.n++;attempts.set(key,x);check(x.n<=30,429,'Muitas tentativas. Aguarde um minuto.');}
 const send=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
+const webPush=createWebPush({db,get,all,run,hash,check,error,body,send,throttle});
 let faceModel;
 async function serveFaceAsset(req,res,path,m){
   if(m!=='GET'&&m!=='HEAD')return false;
@@ -57,7 +59,7 @@ async function serveFaceAsset(req,res,path,m){
 }
 async function route(req,res){const path=new URL(req.url,'http://localhost').pathname,m=req.method;
   if(await serveFaceAsset(req,res,path,m))return;
-  const webFiles = {'/':['index.html','text/html; charset=utf-8'],'/web/style.css':['style.css','text/css; charset=utf-8'],'/web/app.js':['app.js','text/javascript; charset=utf-8'],'/web/local-face.mjs':['local-face.mjs','text/javascript; charset=utf-8']};
+  const webFiles = {'/':['index.html','text/html; charset=utf-8'],'/web/style.css':['style.css','text/css; charset=utf-8'],'/web/app.js':['app.js','text/javascript; charset=utf-8'],'/web/local-face.mjs':['local-face.mjs','text/javascript; charset=utf-8'],'/sw.js':['sw.js','text/javascript; charset=utf-8']};
   if((m==='GET'||m==='HEAD')&&Object.hasOwn(webFiles,path)){
     const [filename,type]=webFiles[path];
     const content=readFileSync(new URL('../web/'+filename,import.meta.url));
@@ -80,6 +82,7 @@ async function route(req,res){const path=new URL(req.url,'http://localhost').pat
     const digest=scryptSync(b.password,u?.salt||'invalid-salt',64);check(u&&timingSafeEqual(digest,Buffer.from(u.password,'hex')),401,'E-mail ou senha incorretos.');return send(res,200,issue(u));
   }
   const u=auth(req);
+  if(await webPush.route({req,res,path,m,u}))return;
   if(await studentRoutes({req,res,path,m,u,db,get,all,run,body,send,check,error,hash,throttle,rows}))return;
   if(m==='GET'&&path==='/api/me')return send(res,200,userPublic(u));
   if(m==='POST'&&path==='/api/logout'){run('DELETE FROM sessions WHERE token_hash=?',hash(u.token));return send(res,200,{ok:true});}
@@ -123,4 +126,5 @@ async function route(req,res){const path=new URL(req.url,'http://localhost').pat
   throw error(404,'Rota não encontrada.');
 }
 const server=createServer((req,res)=>{route(req,res).catch(e=>{if(!e.status)console.error(e);if(!res.headersSent)send(res,e.status||500,{error:e.status?e.message:'Erro interno.'});});});
+setInterval(()=>webPush.sweep().catch(e=>console.warn('Avisos:',e.message)),60000).unref();
 server.listen(Number(process.env.PORT||3001),'0.0.0.0',()=>console.log('API Reconhece AI em',server.address().port));
