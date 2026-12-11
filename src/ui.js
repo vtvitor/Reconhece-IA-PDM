@@ -1,0 +1,10 @@
+import React from 'react';
+import {View,Text,TextInput,TouchableOpacity,StyleSheet,ScrollView,ActivityIndicator,Alert} from 'react-native';
+export const styles=StyleSheet.create({page:{flex:1,backgroundColor:'#F4F6F9'},content:{padding:20,gap:12},title:{fontSize:24,fontWeight:'bold',color:'#005CA9'},subtitle:{fontSize:16,fontWeight:'600',color:'#1E293B'},text:{fontSize:15,color:'#334155'},muted:{fontSize:13,color:'#64748B'},card:{backgroundColor:'#FFF',padding:16,borderRadius:12,gap:9,borderWidth:1,borderColor:'#E2E8F0'},input:{backgroundColor:'#FFF',padding:13,borderWidth:1,borderColor:'#CBD5E1',borderRadius:8,color:'#1E293B'},button:{padding:13,borderRadius:9,alignItems:'center',backgroundColor:'#005CA9'},buttonText:{color:'#FFF',fontWeight:'700',fontSize:14},row:{flexDirection:'row',flexWrap:'wrap',gap:8},warning:{color:'#9A3412',fontSize:13},error:{color:'#B91C1C',fontSize:14}});
+export function Page({children}){return <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
+export function Card({children}){return <View style={styles.card}>{children}</View>;}
+export function Field({label,...props}){return <View style={{gap:5}}><Text style={styles.subtitle}>{label}</Text><TextInput placeholderTextColor="#64748B" style={[styles.input,props.multiline&&{minHeight:90,textAlignVertical:'top'}]} {...props}/></View>;}
+export function Btn({title,onPress,disabled=false,danger=false,secondary=false}){return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.button,danger&&{backgroundColor:'#B91C1C'},secondary&&{backgroundColor:'#64748B'},disabled&&{opacity:0.5}]}><Text style={styles.buttonText}>{title}</Text></TouchableOpacity>;}
+export function Notice({loading,error}){return <>{loading&&<ActivityIndicator color="#005CA9"/>}{!!error&&<Text style={styles.warning}>{error}</Text>}</>;}
+export const fail=e=>Alert.alert('Atenção',e.message||String(e));
+export function confirm(title,message,fn){Alert.alert(title,message,[{text:'Cancelar',style:'cancel'},{text:'Confirmar',style:'destructive',onPress:fn}]);}

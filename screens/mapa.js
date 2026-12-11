@@ -1,0 +1,8 @@
+import React,{useState} from 'react';
+import {Text,View,Linking} from 'react-native';
+import MapView,{Marker} from 'react-native-maps';
+import * as Location from 'expo-location';
+import {Page,Card,Btn,Notice,styles,fail} from '../src/ui';
+export default function Mapa(){const [position,setPosition]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');const locate=async()=>{setBusy(true);setError('');try{const p=await Location.requestForegroundPermissionsAsync();if(!p.granted)throw new Error('Permissão de localização não concedida.');const {coords}=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});setPosition({latitude:coords.latitude,longitude:coords.longitude});}catch(e){setError(e.message);}finally{setBusy(false);}};
+return <Page><Text style={styles.title}>Mapa e localização</Text><Text style={styles.text}>Mostre sua posição atual no mapa. A localização é consultada somente ao tocar no botão e não é enviada ao servidor.</Text><Btn title="Minha localização" disabled={busy} onPress={locate}/><Notice loading={busy} error={error}/>{position&&<Card><View style={{height:300,borderRadius:10,overflow:'hidden'}}><MapView style={{flex:1}} region={{...position,latitudeDelta:0.012,longitudeDelta:0.012}}><Marker coordinate={position} title="Minha posição"/></MapView></View><Text style={styles.muted}>{position.latitude.toFixed(5)}, {position.longitude.toFixed(5)}</Text><Btn title="Abrir no mapa externo" secondary onPress={()=>Linking.openURL('https://www.google.com/maps/search/?api=1&query='+position.latitude+','+position.longitude).catch(fail)}/><Btn title="Limpar posição" secondary onPress={()=>setPosition(null)}/></Card>}</Page>;
+}
