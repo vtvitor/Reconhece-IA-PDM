@@ -1,15 +1,15 @@
-# Reconhece AI — portal do aluno (protótipo facial sintético)
+# Reconhece AI — portal do aluno / comparação facial individual local
 
 ## Executar
-Na pasta do projeto, pare a API antiga (Ctrl+C), execute `git pull origin main`, `npm install`, `npm run api` e abra http://localhost:3001. Node.js 22.16+.
+Pare a API antiga com Ctrl+C e execute `git pull origin main`, `npm install`, `npm run api`. Abra http://localhost:3001 no mesmo computador. Node.js 22.16+.
 
-## Fluxo
-1. Entre com uma conta fictícia de aluno e inicie aulas de demonstração na página inicial.
-2. Em Cadastrar rosto (demo), selecione um robô fictício. A API salva seu identificador no SQLite, associado à conta. É possível trocar ou remover o cadastro.
-3. Registrar presença > Comparar rosto fictício. Escolha a amostra alternativa do mesmo robô; a API compara os valores geométricos sintéticos e registra a presença somente se corresponder. Um robô diferente é recusado. Não é identificação de pessoas.
-4. Opcional: Abrir câmera (demonstração). O MediaPipe detecta apenas se há um rosto na webcam, localmente. Nenhuma imagem ou característica biométrica real é armazenada, comparada ou transmitida. A câmera não autentica nem registra presença sozinha.
-5. Frequência, calendário e justificativas refletem o registro SQLite. Reiniciar não apaga o cadastro nem as chamadas. Os registros anteriores permanecem.
+## Teste pessoal voluntário
+1. Em computador pessoal autorizado, cadastre uma conta fictícia e inicie aulas de demonstração.
+2. Meu rosto > Cadastrar meu rosto. Leia o aviso, escolha uma frase secreta local com 12+ caracteres, autorize a webcam e capture seu rosto.
+3. Registrar presença > Comparar meu rosto. Use a mesma frase secreta, abra a câmera e capture outro quadro. O navegador compara duas referências da mesma pessoa; não pesquisa outras pessoas nem identifica terceiros.
+4. A referência numérica é criptografada localmente com AES-GCM e chave derivada da frase secreta por PBKDF2. Nenhuma foto, vetor, frase secreta ou pontuação é enviada ao servidor. Use somente seu rosto, sem dados reais de alunos, sem computador compartilhado. Apague o cadastro local na aba Meu rosto. Se esquecer a frase ou apagar os dados do navegador, recadastre.
+5. O SQLite salva somente a presença de demonstração associada à conta e aula; não é uma autenticação biométrica auditada pelo servidor. O resultado pode ser enganado por fotos e o limiar é ilustrativo, não validado clinicamente ou para uso escolar real. A comparação não prova identidade, vida ou presença física. A opção sintética permanece como alternativa.
  
-O servidor aceita somente identificadores das seis amostras predefinidas; não aceita fotografias ou vetores de pessoas reais. Todos os registros são aulas de demonstração. Não use em chamadas reais. Não burle restrições da escola. A webcam precisa de permissão e, no primeiro uso, o servidor baixa o modelo público BlazeFace. Se o download falhar, a comparação fictícia continua disponível sem webcam, QR ou Windows Hello.
-
-Testes de API: `npm run test:api`. Teste unitário das amostras: `node --test server/synthetic-faces.test.mjs`. O funcionamento da câmera deve ser testado no navegador autorizado.
+A biblioteca @vladmandic/face-api carrega os modelos do pacote npm local; não é uma API externa de fotos. Não instale em computadores bloqueados nem contorne políticas da escola. Para alunos reais, seria necessária revisão de privacidade, segurança, consentimento e autorização da escola. As chamadas são fictícias.
+ 
+Testes: `npm run test:api`. O teste com webcam depende do hardware e deve ser feito em navegador autorizado. A versão mobile legada não implementa este fluxo.

@@ -16,9 +16,10 @@ export async function studentRoutes(c){
  if(!all('PRAGMA table_info(student_lessons)').some(x=>x.name==='demo_confirmed_at'))db.exec('ALTER TABLE student_lessons ADD COLUMN demo_confirmed_at TEXT');
  if(!all('PRAGMA table_info(student_lessons)').some(x=>x.name==='synthetic_confirmed_at'))db.exec('ALTER TABLE student_lessons ADD COLUMN synthetic_confirmed_at TEXT');
  db.exec("CREATE TABLE IF NOT EXISTS student_synthetic_face(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,sample_id TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+ if(!all('PRAGMA table_info(student_lessons)').some(x=>x.name==='local_face_demo_at'))db.exec('ALTER TABLE student_lessons ADD COLUMN local_face_demo_at TEXT');
  const done=(status,data)=>{send(res,status,data);return true};
  const devices=()=>all('SELECT * FROM student_devices WHERE user_id=?',u.id);
- const lessons=()=>all('SELECT * FROM student_lessons WHERE user_id=? ORDER BY date DESC,id ASC',u.id).map(r=>({...r,justification_id:r.reason?r.id:null,justification_status:r.reason?'enviada':null,teacher_name:'Aula de demonstração',verification_method:r.verified_at?'passkey':r.synthetic_confirmed_at?'synthetic_demo':r.demo_confirmed_at?'camera_demo':null}));
+ const lessons=()=>all('SELECT * FROM student_lessons WHERE user_id=? ORDER BY date DESC,id ASC',u.id).map(r=>({...r,justification_id:r.reason?r.id:null,justification_status:r.reason?'enviada':null,teacher_name:'Aula de demonstração',verification_method:r.verified_at?'passkey':r.local_face_demo_at?'local_face_demo':r.synthetic_confirmed_at?'synthetic_demo':r.demo_confirmed_at?'camera_demo':null}));
  const lesson=id=>{const x=get('SELECT * FROM student_lessons WHERE id=? AND user_id=?',id,u.id);check(x,404,'Aula não encontrada.');return x};
  const passwordOK=p=>typeof p==='string'&&p.length<=128&&timingSafeEqual(scryptSync(p,u.salt,64),Buffer.from(u.password,'hex'));
  const save=(purpose,id,challenge)=>{run('DELETE FROM student_challenges WHERE expires<=?',Date.now());run('INSERT INTO student_challenges VALUES (?,?,?,?,?) ON CONFLICT(session_hash,purpose,lesson_id) DO UPDATE SET challenge=excluded.challenge,expires=excluded.expires',hash(u.token),purpose,id,challenge,Date.now()+120000)};
@@ -58,7 +59,7 @@ export async function studentRoutes(c){
  if(path==='/api/student/devices'&&m==='DELETE'){
    throttle(req);const b=await body(req);check(passwordOK(b.password),403,'Senha incorreta.');check(typeof b.id==='string',400,'Chave inválida.');check(run('DELETE FROM student_devices WHERE id=? AND user_id=?',b.id,u.id).changes,404,'Chave não encontrada.');return done(200,{ok:true})
  }
- const match=path.match(/^\/api\/student\/lessons\/(\d+)\/(options|verify|justification|camera-demo|face-demo)$/);if(!match)throw error(404,'Rota não encontrada.');
+ const match=path.match(/^\/api\/student\/lessons\/(\d+)\/(options|verify|justification|camera-demo|face-demo|local-face-demo)$/);if(!match)throw error(404,'Rota não encontrada.');
  const id=Number(match[1]),action=match[2],r=lesson(id);
  if(action==='justification'&&['POST','PUT','DELETE'].includes(m)){
    check(r.status==='falta',409,'Apenas faltas podem ser justificadas.');
@@ -67,6 +68,11 @@ export async function studentRoutes(c){
    return done(200,lessons().find(x=>x.id===id))
  }
  if(action==='camera-demo'&&m==='POST')throw error(410,'A webcam agora apenas demonstra detecção. Confirme a aula com um rosto fictício cadastrado.');
+ if(action==='local-face-demo'&&m==='POST'){
+   throttle(req);const b=await body(req);check(Object.keys(b).length===1&&b.demo===true,400,'Envie somente a confirmação de demonstração, nunca dados faciais.');
+   check(run("UPDATE student_lessons SET status='presente',local_face_demo_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND status='pendente' AND date=?",id,u.id,today()).changes,409,'Aula encerrada ou presença já registrada.');
+   return done(200,lessons().find(x=>x.id===id))
+ }
  if(action==='face-demo'&&m==='POST'){
    throttle(req);const b=await body(req);
    check(Object.keys(b).length===1&&typeof b.sampleId==='string'&&sample(b.sampleId),400,'Apenas amostras fictícias do catálogo são aceitas.');

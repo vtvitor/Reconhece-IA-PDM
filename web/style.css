@@ -2,3 +2,5 @@
 .camera-frame{border:3px solid #94a3b8;border-radius:14px;background:#0f172a;overflow:hidden;width:min(100%,640px);margin:0 auto 12px}.camera-frame.detected{border-color:#15803d}.camera-preview{width:100%;display:block;transform:scaleX(-1);min-height:180px;object-fit:contain}.camera-frame+ p{font-weight:600}
 
 .robot-avatar{display:block;width:128px;height:128px;margin:0 auto 12px;border-radius:12px}.grid .card h3{text-align:center}.grid .card .robot-avatar~button{width:100%}
+
+.camera-frame video{max-height:400px;object-fit:contain}.card input[type=checkbox]{margin:0 8px 0 0;display:inline;width:auto}

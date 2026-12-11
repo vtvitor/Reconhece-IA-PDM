@@ -39,6 +39,12 @@ const send=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application
 let faceModel;
 async function serveFaceAsset(req,res,path,m){
   if(m!=='GET'&&m!=='HEAD')return false;
+  const localFace=path.match(/^\/web\/local-face-assets\/(dist\/face-api\.esm\.js|model\/(?:tiny_face_detector|face_landmark_68|face_recognition)_model(?:-weights_manifest\.json|\.bin))$/);
+  if(localFace){
+    let data;try{data=readFileSync(new URL('../node_modules/@vladmandic/face-api/'+localFace[1],import.meta.url))}catch{throw error(503,'Biblioteca facial não instalada. Execute npm install.')}
+    res.writeHead(200,{'Content-Type':path.endsWith('.js')?'text/javascript; charset=utf-8':path.endsWith('.json')?'application/json':'application/octet-stream','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});
+    res.end(m==='HEAD'?undefined:data);return true;
+  }
   if(path==='/web/vision/model.tflite'){
     if(!faceModel)faceModel=(async()=>{const r=await fetch('https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Modelo indisponível');const b=Buffer.from(await r.arrayBuffer());if(b.length<1000||b.length>2000000)throw Error('Modelo inválido');return b})().catch(e=>{faceModel=null;throw e});
     let data;try{data=await faceModel}catch{throw error(503,'Não foi possível carregar o detector facial. Verifique a rede autorizada.')}
@@ -51,7 +57,7 @@ async function serveFaceAsset(req,res,path,m){
 }
 async function route(req,res){const path=new URL(req.url,'http://localhost').pathname,m=req.method;
   if(await serveFaceAsset(req,res,path,m))return;
-  const webFiles = {'/':['index.html','text/html; charset=utf-8'],'/web/style.css':['style.css','text/css; charset=utf-8'],'/web/app.js':['app.js','text/javascript; charset=utf-8']};
+  const webFiles = {'/':['index.html','text/html; charset=utf-8'],'/web/style.css':['style.css','text/css; charset=utf-8'],'/web/app.js':['app.js','text/javascript; charset=utf-8'],'/web/local-face.mjs':['local-face.mjs','text/javascript; charset=utf-8']};
   if((m==='GET'||m==='HEAD')&&Object.hasOwn(webFiles,path)){
     const [filename,type]=webFiles[path];
     const content=readFileSync(new URL('../web/'+filename,import.meta.url));
