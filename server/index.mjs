@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 const file = resolve(process.env.DB_PATH || 'server/data/chamada.sqlite');
@@ -36,6 +36,13 @@ const attempts=new Map();
 function throttle(req){const key=req.socket.remoteAddress;const now=Date.now();if(attempts.size>10000)attempts.clear();let x=attempts.get(key);if(!x||now-x.start>60000)x={start:now,n:0};x.n++;attempts.set(key,x);check(x.n<=30,429,'Muitas tentativas. Aguarde um minuto.');}
 const send=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
 async function route(req,res){const path=new URL(req.url,'http://localhost').pathname,m=req.method;
+  const webFiles = {'/':['index.html','text/html; charset=utf-8'],'/web/style.css':['style.css','text/css; charset=utf-8'],'/web/app.js':['app.js','text/javascript; charset=utf-8']};
+  if((m==='GET'||m==='HEAD')&&Object.hasOwn(webFiles,path)){
+    const [filename,type]=webFiles[path];
+    const content=readFileSync(new URL('../web/'+filename,import.meta.url));
+    res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':'no-referrer'});
+    return res.end(m==='HEAD'?undefined:content);
+  }
   if(m==='GET'&&path==='/health')return send(res,200,{ok:true,database:'sqlite'});
   if(m==='POST'&&path==='/api/register'){
     throttle(req);const b=await body(req),name=clean(b.name,100),email=emailOf(b.email),password=b.password,role=b.role||'aluno';

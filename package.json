@@ -6,7 +6,7 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web",
+    "web": "node --env-file-if-exists=.env server/index.mjs",
     "api": "node --env-file-if-exists=.env server/index.mjs",
     "test:api": "node --test server/api.test.mjs"
   },
