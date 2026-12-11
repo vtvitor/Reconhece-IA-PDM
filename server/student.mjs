@@ -12,9 +12,10 @@ export async function studentRoutes(c){
  db.exec(`CREATE TABLE IF NOT EXISTS student_devices(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,public_key BLOB NOT NULL,counter INTEGER NOT NULL,transports TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS student_challenges(session_hash TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,purpose TEXT NOT NULL,lesson_id INTEGER NOT NULL,challenge TEXT NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(session_hash,purpose,lesson_id));
  CREATE TABLE IF NOT EXISTS student_lessons(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,subject TEXT NOT NULL,date TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('pendente','presente','falta')),verified_at TEXT,reason TEXT,UNIQUE(user_id,subject,date));`);
+ if(!all('PRAGMA table_info(student_lessons)').some(x=>x.name==='demo_confirmed_at'))db.exec('ALTER TABLE student_lessons ADD COLUMN demo_confirmed_at TEXT');
  const done=(status,data)=>{send(res,status,data);return true};
  const devices=()=>all('SELECT * FROM student_devices WHERE user_id=?',u.id);
- const lessons=()=>all('SELECT * FROM student_lessons WHERE user_id=? ORDER BY date DESC,id ASC',u.id).map(r=>({...r,justification_id:r.reason?r.id:null,justification_status:r.reason?'enviada':null,teacher_name:'Aula de demonstração',verification_method:r.verified_at?'passkey':null}));
+ const lessons=()=>all('SELECT * FROM student_lessons WHERE user_id=? ORDER BY date DESC,id ASC',u.id).map(r=>({...r,justification_id:r.reason?r.id:null,justification_status:r.reason?'enviada':null,teacher_name:'Aula de demonstração',verification_method:r.verified_at?'passkey':r.demo_confirmed_at?'camera_demo':null}));
  const lesson=id=>{const x=get('SELECT * FROM student_lessons WHERE id=? AND user_id=?',id,u.id);check(x,404,'Aula não encontrada.');return x};
  const passwordOK=p=>typeof p==='string'&&p.length<=128&&timingSafeEqual(scryptSync(p,u.salt,64),Buffer.from(u.password,'hex'));
  const save=(purpose,id,challenge)=>{run('DELETE FROM student_challenges WHERE expires<=?',Date.now());run('INSERT INTO student_challenges VALUES (?,?,?,?,?) ON CONFLICT(session_hash,purpose,lesson_id) DO UPDATE SET challenge=excluded.challenge,expires=excluded.expires',hash(u.token),purpose,id,challenge,Date.now()+120000)};
@@ -40,12 +41,17 @@ export async function studentRoutes(c){
  if(path==='/api/student/devices'&&m==='DELETE'){
    throttle(req);const b=await body(req);check(passwordOK(b.password),403,'Senha incorreta.');check(typeof b.id==='string',400,'Chave inválida.');check(run('DELETE FROM student_devices WHERE id=? AND user_id=?',b.id,u.id).changes,404,'Chave não encontrada.');return done(200,{ok:true})
  }
- const match=path.match(/^\/api\/student\/lessons\/(\d+)\/(options|verify|justification)$/);if(!match)throw error(404,'Rota não encontrada.');
+ const match=path.match(/^\/api\/student\/lessons\/(\d+)\/(options|verify|justification|camera-demo)$/);if(!match)throw error(404,'Rota não encontrada.');
  const id=Number(match[1]),action=match[2],r=lesson(id);
  if(action==='justification'&&['POST','PUT','DELETE'].includes(m)){
    check(r.status==='falta',409,'Apenas faltas podem ser justificadas.');
    if(m==='DELETE'){check(r.reason,404,'Sem justificativa.');run('UPDATE student_lessons SET reason=NULL WHERE id=?',id)}
    else{const b=await body(req),reason=typeof b.reason==='string'?b.reason.trim():'';check(reason&&reason.length<=1500,400,'Informe um motivo de até 1500 caracteres.');check(m==='POST'?!r.reason:!!r.reason,409,'Atualize a lista de justificativas.');run('UPDATE student_lessons SET reason=? WHERE id=?',reason,id)}
+   return done(200,lessons().find(x=>x.id===id))
+ }
+ if(action==='camera-demo'&&m==='POST'){
+   throttle(req);const b=await body(req);check(b.demo===true,400,'Confirme que esta é uma chamada de demonstração.');
+   check(run("UPDATE student_lessons SET status='presente',demo_confirmed_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND status='pendente' AND date=?",id,u.id,today()).changes,409,'Aula encerrada ou presença já registrada.');
    return done(200,lessons().find(x=>x.id===id))
  }
  check(m==='POST'&&['options','verify'].includes(action),404,'Rota não encontrada.');throttle(req);

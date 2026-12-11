@@ -16,15 +16,16 @@ function authMode(){const f=$('authForm');$('auth').querySelector('h1').textCont
 $('switchAuth').onclick=()=>{creating=!creating;authMode();msg()};
 $('authForm').onsubmit=async e=>{e.preventDefault();$('authSubmit').disabled=true;try{const b=Object.fromEntries(new FormData(e.target));session=await api(creating?'/api/register':'/api/login','POST',b);try{sessionStorage.setItem(KEY,JSON.stringify(session))}catch{}e.target.reset();showApp();await refresh();render();msg('Conectado.')}catch(e){fail(e)}finally{$('authSubmit').disabled=false}};
 function showApp(){if(session.user.role!=='aluno'){clearSession();throw new Error('Esta versão é exclusiva para alunos.')} $('auth').hidden=true;$('app').hidden=false;$('greeting').textContent='Olá, '+session.user.name;$('role').textContent=session.user.role==='professor'?'Professor':'Aluno';current='home'}
-function stopMedia(){mediaEpoch++;if(recorder&&recorder.state!=='inactive'){recorder.onstop=null;recorder.stop()}if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;recorder=null;mediaUrls.forEach(URL.revokeObjectURL);mediaUrls=[]}
+let cameraCleanup=null;
+function stopMedia(){if(cameraCleanup){cameraCleanup();cameraCleanup=null}mediaEpoch++;if(recorder&&recorder.state!=='inactive'){recorder.onstop=null;recorder.stop()}if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;recorder=null;mediaUrls.forEach(URL.revokeObjectURL);mediaUrls=[]}
 function clearSession(){stopMedia();clearInterval(noticeTimer);noticeTimer=null;signature=null;try{sessionStorage.removeItem(KEY)}catch{}session=null;records=[];page.replaceChildren();$('app').hidden=true;$('auth').hidden=false;creating=false;authMode()}
 $('logout').onclick=async()=>{try{await api('/api/logout','POST')}catch{}finally{clearSession();msg('Sessão encerrada.')}};
 async function refresh(){records=await api('/api/student/lessons');return records}
 async function mutate(path,method,body){await api(path,method,body);await refresh();render();msg('Registro salvo no banco de dados.')}
 $('nav').onclick=async e=>{const p=e.target.dataset.page;if(!p)return;stopMedia();current=p;msg();try{if(['home','attendance','calendar','checkin','notice'].includes(p))await refresh();render()}catch(e){fail(e)}};
-function render(){if(!session)return;page.replaceChildren();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===current));({home,attendance,calendar,checkin,devices,notice}[current])()}
+function render(){if(!session)return;stopMedia();page.replaceChildren();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===current));({home,attendance,calendar,checkin,devices,notice}[current])()}
 function home(){const p=records.filter(r=>r.status==='presente').length,f=records.filter(r=>r.status==='falta').length;page.append(node('h2','Painel de frequência'));const grid=node('div',undefined,'grid');for(const [name,val] of [['Frequência geral',p+f?(100*p/(p+f)).toFixed(1)+'%':'—'],['Presenças',p],['Faltas',f],['Pendentes',records.length-p-f]])grid.append(card(node('h3',name),node('div',val,'metric')));page.append(grid);for(const subject of [...new Set(records.map(r=>r.subject))]){const a=records.filter(r=>r.subject===subject),x=a.filter(r=>r.status==='presente').length,y=a.filter(r=>r.status==='falta').length,b=node('div',undefined,'bar'),s=node('span');s.style.width=(x+y?100*x/(x+y):0)+'%';b.append(s);page.append(card(node('h3',subject),node('p',x+' presenças · '+y+' faltas'),...(x+y?[b]:[])))}if(!records.length)page.append(card(node('h3','Comece a demonstração'),node('p','Crie aulas fictícias de hoje e uma falta de exemplo para testar o sistema.'),btn('Iniciar aulas de demonstração',()=>mutate('/api/student/demo','POST',{}))));else page.append(btn('Carregar aulas de hoje (demo)',()=>mutate('/api/student/demo','POST',{}),'secondary'));page.append(btn('Atualizar',async()=>{await refresh();render()},'secondary'))}
-function rowCard(r){return card(node('h3',r.subject+' · '+dateLabel(r.date)),node('p','Aula de demonstração'),node('p',r.status.toUpperCase()+(r.verified_at?' · dispositivo verificado':''),r.status),...(r.reason?[node('p','Justificativa enviada: '+r.reason)]:[]))}
+function rowCard(r){return card(node('h3',r.subject+' · '+dateLabel(r.date)),node('p','Aula de demonstração'),node('p',r.status.toUpperCase()+(r.verified_at?' · dispositivo verificado':r.demo_confirmed_at?' · câmera (demo, sem verificação de identidade)':''),r.status),...(r.reason?[node('p','Justificativa enviada: '+r.reason)]:[]))}
 function attendance(){page.append(node('h2','Minha frequência'),node('p','Acompanhe presenças e justifique faltas. Neste protótipo, justificativas ficam pendentes de revisão.'));for(const r of records){const c=rowCard(r),path='/api/student/lessons/'+r.id+'/justification';if(r.status==='falta'){const t=node('textarea');t.name='reason';t.required=true;t.maxLength=1500;t.value=r.reason||'';c.append(form([append(node('label','Motivo da falta (fictício)'),t)],r.reason?'Editar justificativa':'Enviar justificativa',b=>mutate(path,r.reason?'PUT':'POST',b)));if(r.reason)c.append(btn('Excluir justificativa',()=>{if(confirm('Excluir esta justificativa?'))return mutate(path,'DELETE')},'danger'))}page.append(c)}if(!records.length)page.append(node('p','Inicie as aulas de demonstração na página inicial.'))}
 function decode64(s){const t=s.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(t.padEnd(Math.ceil(t.length/4)*4,'=')),c=>c.charCodeAt(0))}
 function encode64(b){let s='';for(const c of new Uint8Array(b))s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
@@ -44,9 +45,43 @@ async function devices(){const user=session.user.id,list=node('div');page.append
  async function show(){const ks=await api('/api/student/devices');if(current!=='devices'||session?.user.id!==user)return;list.replaceChildren(node('h3','Chaves cadastradas: '+ks.length));for(const k of ks)list.append(card(node('p','Cadastrada em '+k.created),form([input('Senha para remover','password','password')],'Remover chave',async b=>{await api('/api/student/devices','DELETE',{id:k.id,password:b.password});await show();msg('Chave removida.')})))}
  try{await show()}catch(e){fail(e)}
 }
-function checkin(){page.append(node('h2','Registrar presença'),node('p','Selecione uma aula de hoje e confirme com o dispositivo. Somente uma assinatura WebAuthn válida registra a presença no banco.'),btn('Cadastrar meu dispositivo',()=>{current='devices';render()},'secondary'));
- for(const r of records.filter(r=>r.status==='pendente'))page.append(card(node('h3',r.subject),node('p',dateLabel(r.date)),btn('Confirmar com dispositivo',async()=>{const path='/api/student/lessons/'+r.id,options=await api(path+'/options','POST',{}),c=await credential(options,false);await mutate(path+'/verify','POST',{credential:c});msg('Presença verificada e salva no banco.')})));
+async function detectorForCamera(){
+ if('FaceDetector' in window){try{const d=new window.FaceDetector({fastMode:true,maxDetectedFaces:2});await d.detect(document.createElement('canvas'));return {detect:async video=>(await d.detect(video)).length,close:()=>{}}}catch{}}
+ const {FaceDetector,FilesetResolver}=await import('/web/vision/vision_bundle.mjs');
+ const vision=await FilesetResolver.forVisionTasks('/web/vision/wasm');
+ const d=await FaceDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:'/web/vision/model.tflite',delegate:'CPU'},runningMode:'VIDEO',minDetectionConfidence:.65});
+ return {detect:video=>d.detectForVideo(video,performance.now()).detections.length,close:()=>d.close()};
+}
+async function openCamera(r){
+ stopMedia();const epoch=mediaEpoch;const user=session.user.id,valid=()=>session?.user.id===user&&epoch===mediaEpoch&&current==='checkin';
+ const video=node('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.className='camera-preview';
+ const status=node('p','Solicitando acesso à webcam…'),frame=node('div',undefined,'camera-frame');
+ const close=btn('Fechar câmera',()=>render(),'secondary');const confirmButton=btn('Salvar presença de demonstração',async()=>{if(!valid()||streak<3||performance.now()-lastFace>700)throw new Error('Posicione o rosto na câmera novamente.');stopMedia();await mutate('/api/student/lessons/'+r.id+'/camera-demo','POST',{demo:true});msg('Presença de demonstração salva. Identidade não verificada.')});
+ confirmButton.disabled=true;frame.append(video);page.replaceChildren(node('h2','Chamada pela câmera'),node('h3',r.subject),node('p','Demonstração: o detector procura a presença de um rosto, sem comparar identidades. Nenhuma foto é salva ou enviada. Use somente a sua imagem, em dispositivo autorizado.'),card(frame,status,append(node('div',undefined,'actions'),close,confirmButton)));
+ let stream=null,detector=null,raf=0,streak=0,lastFace=0,last=0,closed=false;
+ cameraCleanup=()=>{closed=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;try{detector?.close()}catch{}confirmButton.disabled=true};
+ try{
+   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Webcam indisponível. Abra http://localhost:3001 e use um dispositivo autorizado.');
+   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+   if(!valid()||closed){stream.getTracks().forEach(t=>t.stop());return}
+   video.srcObject=stream;await video.play();status.textContent='Carregando detector facial…';
+   detector=await detectorForCamera();if(!valid()||closed){detector.close();return}
+   status.textContent='Posicione um rosto diante da webcam.';
+   const tick=async now=>{if(closed||!valid())return;
+     if(now-last>=180&&video.readyState>=2){last=now;try{
+       const count=await detector.detect(video);if(closed||!valid())return;
+       streak=count===1?Math.min(streak+1,3):0;if(count===1)lastFace=performance.now();
+       confirmButton.disabled=streak<3;frame.classList.toggle('detected',streak>=3);
+       status.textContent=count===1?(streak>=3?'Rosto detectado. Você já pode salvar a presença de demonstração.':'Detectando rosto…'):count>1?'Mantenha somente um rosto na câmera.':'Nenhum rosto detectado.';
+     }catch(e){stopMedia();status.textContent='Não foi possível executar o detector. '+e.message;return}}
+     if(!closed&&valid())raf=requestAnimationFrame(tick)
+   };raf=requestAnimationFrame(tick)
+ }catch(e){if(valid()){stopMedia();status.textContent='Não foi possível abrir a chamada pela câmera. '+(e.name==='NotAllowedError'?'Permissão de câmera negada. Consulte o responsável pelo computador.':e.message);}}
+}
+function checkin(){page.append(node('h2','Registrar presença'),node('p','Escolha uma aula e abra a webcam. Não é necessário QR Code. Este modo é uma demonstração de detecção facial, não uma autenticação de identidade.'));
+ for(const r of records.filter(r=>r.status==='pendente'))page.append(card(node('h3',r.subject),node('p',dateLabel(r.date)),btn('Abrir câmera',()=>openCamera(r))));
  if(!records.some(r=>r.status==='pendente'))page.append(node('p','Nenhuma aula pendente. Carregue as aulas de demonstração na página inicial.'))}
+window.addEventListener('pagehide',stopMedia);
 function calendar(){const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),end=new Date(y,m+1,0).getDate(),grid=node('div',undefined,'days');for(const d of ['D','S','T','Q','Q','S','S'])grid.append(node('strong',d));for(let i=0;i<first.getDay();i++)grid.append(node('span'));for(let i=1;i<=end;i++){const date=day(new Date(y,m,i));grid.append(btn(String(i),()=>{selectedDate=date;render()},records.some(r=>r.date===date)||selectedDate===date?'marked':''))}page.append(node('h2','Calendário'),card(append(node('div',undefined,'actions'),btn('‹',()=>{month=new Date(y,m-1,1);render()}),node('strong',month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})),btn('›',()=>{month=new Date(y,m+1,1);render()})),grid),node('h3',dateLabel(selectedDate)));const a=records.filter(r=>r.date===selectedDate);for(const r of a)page.append(rowCard(r));if(!a.length)page.append(node('p','Sem chamadas nesta data.'))}
 function notice(){page.append(node('h2','Avisos acadêmicos'));const pending=records.filter(r=>r.status==='pendente').length,absent=records.filter(r=>r.status==='falta'&&!r.reason).length;page.append(card(node('h3','Aulas a confirmar'),node('p',pending+' chamada(s) pendente(s).'),btn('Registrar presença',()=>{current='checkin';render()})),card(node('h3','Faltas sem justificativa'),node('p',absent+' falta(s) sem justificativa.'),btn('Ver frequência',()=>{current='attendance';render()})));page.append(btn('Atualizar avisos',async()=>{await refresh();render()},'secondary'))}
 (async()=>{authMode();try{const saved=JSON.parse(sessionStorage.getItem(KEY)||'null');if(saved?.token){session=saved;await api('/api/me');showApp();await refresh();render()}}catch(e){clearSession();fail(e)}})();

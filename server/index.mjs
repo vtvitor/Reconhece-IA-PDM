@@ -36,12 +36,26 @@ async function body(req){let length=0;const chunks=[];for await(const c of req){
 const attempts=new Map();
 function throttle(req){const key=req.socket.remoteAddress;const now=Date.now();if(attempts.size>10000)attempts.clear();let x=attempts.get(key);if(!x||now-x.start>60000)x={start:now,n:0};x.n++;attempts.set(key,x);check(x.n<=30,429,'Muitas tentativas. Aguarde um minuto.');}
 const send=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
+let faceModel;
+async function serveFaceAsset(req,res,path,m){
+  if(m!=='GET'&&m!=='HEAD')return false;
+  if(path==='/web/vision/model.tflite'){
+    if(!faceModel)faceModel=(async()=>{const r=await fetch('https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Modelo indisponível');const b=Buffer.from(await r.arrayBuffer());if(b.length<1000||b.length>2000000)throw Error('Modelo inválido');return b})().catch(e=>{faceModel=null;throw e});
+    let data;try{data=await faceModel}catch{throw error(503,'Não foi possível carregar o detector facial. Verifique a rede autorizada.')}
+    res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(m==='HEAD'?undefined:data);return true;
+  }
+  const match=path.match(/^\/web\/vision\/(vision_bundle\.mjs|wasm\/vision_wasm_(?:nosimd_)?internal\.(?:js|wasm))$/);
+  if(!match)return false;
+  let data;try{data=readFileSync(new URL('../node_modules/@mediapipe/tasks-vision/'+match[1],import.meta.url))}catch{throw error(503,'Detector não instalado. Execute npm install.')}
+  res.writeHead(200,{'Content-Type':path.endsWith('.wasm')?'application/wasm':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(m==='HEAD'?undefined:data);return true;
+}
 async function route(req,res){const path=new URL(req.url,'http://localhost').pathname,m=req.method;
+  if(await serveFaceAsset(req,res,path,m))return;
   const webFiles = {'/':['index.html','text/html; charset=utf-8'],'/web/style.css':['style.css','text/css; charset=utf-8'],'/web/app.js':['app.js','text/javascript; charset=utf-8']};
   if((m==='GET'||m==='HEAD')&&Object.hasOwn(webFiles,path)){
     const [filename,type]=webFiles[path];
     const content=readFileSync(new URL('../web/'+filename,import.meta.url));
-    res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':'no-referrer'});
+    res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':'no-referrer'});
     return res.end(m==='HEAD'?undefined:content);
   }
   if(m==='GET'&&path==='/health')return send(res,200,{ok:true,database:'sqlite'});
