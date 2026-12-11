@@ -1,4 +1,5 @@
 import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
+import {samples,sample,compare} from './synthetic-faces.mjs';
 const RP=process.env.WEBAUTHN_RP_ID||'localhost';
 const ORIGIN=process.env.WEBAUTHN_ORIGIN||'http://localhost:'+Number(process.env.PORT||3001);
 const demoSubjects=['Programação de Dispositivos Móveis','Banco de Dados','Desenvolvimento de Sistemas'];
@@ -13,9 +14,11 @@ export async function studentRoutes(c){
  CREATE TABLE IF NOT EXISTS student_challenges(session_hash TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,purpose TEXT NOT NULL,lesson_id INTEGER NOT NULL,challenge TEXT NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(session_hash,purpose,lesson_id));
  CREATE TABLE IF NOT EXISTS student_lessons(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,subject TEXT NOT NULL,date TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('pendente','presente','falta')),verified_at TEXT,reason TEXT,UNIQUE(user_id,subject,date));`);
  if(!all('PRAGMA table_info(student_lessons)').some(x=>x.name==='demo_confirmed_at'))db.exec('ALTER TABLE student_lessons ADD COLUMN demo_confirmed_at TEXT');
+ if(!all('PRAGMA table_info(student_lessons)').some(x=>x.name==='synthetic_confirmed_at'))db.exec('ALTER TABLE student_lessons ADD COLUMN synthetic_confirmed_at TEXT');
+ db.exec("CREATE TABLE IF NOT EXISTS student_synthetic_face(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,sample_id TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
  const done=(status,data)=>{send(res,status,data);return true};
  const devices=()=>all('SELECT * FROM student_devices WHERE user_id=?',u.id);
- const lessons=()=>all('SELECT * FROM student_lessons WHERE user_id=? ORDER BY date DESC,id ASC',u.id).map(r=>({...r,justification_id:r.reason?r.id:null,justification_status:r.reason?'enviada':null,teacher_name:'Aula de demonstração',verification_method:r.verified_at?'passkey':r.demo_confirmed_at?'camera_demo':null}));
+ const lessons=()=>all('SELECT * FROM student_lessons WHERE user_id=? ORDER BY date DESC,id ASC',u.id).map(r=>({...r,justification_id:r.reason?r.id:null,justification_status:r.reason?'enviada':null,teacher_name:'Aula de demonstração',verification_method:r.verified_at?'passkey':r.synthetic_confirmed_at?'synthetic_demo':r.demo_confirmed_at?'camera_demo':null}));
  const lesson=id=>{const x=get('SELECT * FROM student_lessons WHERE id=? AND user_id=?',id,u.id);check(x,404,'Aula não encontrada.');return x};
  const passwordOK=p=>typeof p==='string'&&p.length<=128&&timingSafeEqual(scryptSync(p,u.salt,64),Buffer.from(u.password,'hex'));
  const save=(purpose,id,challenge)=>{run('DELETE FROM student_challenges WHERE expires<=?',Date.now());run('INSERT INTO student_challenges VALUES (?,?,?,?,?) ON CONFLICT(session_hash,purpose,lesson_id) DO UPDATE SET challenge=excluded.challenge,expires=excluded.expires',hash(u.token),purpose,id,challenge,Date.now()+120000)};
@@ -25,6 +28,20 @@ export async function studentRoutes(c){
    for(const subject of demoSubjects)run("INSERT OR IGNORE INTO student_lessons(user_id,subject,date,status) VALUES (?,?,?,'pendente')",u.id,subject,today());
    run("INSERT OR IGNORE INTO student_lessons(user_id,subject,date,status) VALUES (?,?,?,'falta')",u.id,'Banco de Dados',previous());
    return done(200,lessons())
+ }
+ if(path==='/api/student/face/samples'&&m==='GET')return done(200,samples);
+ if(path==='/api/student/face'&&m==='GET'){
+   const enrolled=get('SELECT sample_id,created FROM student_synthetic_face WHERE user_id=?',u.id);
+   return done(200,{registered:!!enrolled,profile:enrolled||null,mode:'synthetic_demo'})
+ }
+ if(path==='/api/student/face'&&m==='PUT'){
+   throttle(req);const b=await body(req);
+   check(Object.keys(b).length===1&&typeof b.sampleId==='string'&&sample(b.sampleId),400,'Escolha somente um rosto fictício do catálogo.');
+   run('INSERT INTO student_synthetic_face(user_id,sample_id) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET sample_id=excluded.sample_id,created=CURRENT_TIMESTAMP',u.id,b.sampleId);
+   return done(200,{registered:true,profile:get('SELECT sample_id,created FROM student_synthetic_face WHERE user_id=?',u.id),mode:'synthetic_demo'})
+ }
+ if(path==='/api/student/face'&&m==='DELETE'){
+   run('DELETE FROM student_synthetic_face WHERE user_id=?',u.id);return done(200,{registered:false,mode:'synthetic_demo'})
  }
  if(path==='/api/student/devices'&&m==='GET')return done(200,devices().map(({id,created})=>({id,created})));
  if(path==='/api/student/devices/options'&&m==='POST'){
@@ -41,7 +58,7 @@ export async function studentRoutes(c){
  if(path==='/api/student/devices'&&m==='DELETE'){
    throttle(req);const b=await body(req);check(passwordOK(b.password),403,'Senha incorreta.');check(typeof b.id==='string',400,'Chave inválida.');check(run('DELETE FROM student_devices WHERE id=? AND user_id=?',b.id,u.id).changes,404,'Chave não encontrada.');return done(200,{ok:true})
  }
- const match=path.match(/^\/api\/student\/lessons\/(\d+)\/(options|verify|justification|camera-demo)$/);if(!match)throw error(404,'Rota não encontrada.');
+ const match=path.match(/^\/api\/student\/lessons\/(\d+)\/(options|verify|justification|camera-demo|face-demo)$/);if(!match)throw error(404,'Rota não encontrada.');
  const id=Number(match[1]),action=match[2],r=lesson(id);
  if(action==='justification'&&['POST','PUT','DELETE'].includes(m)){
    check(r.status==='falta',409,'Apenas faltas podem ser justificadas.');
@@ -49,10 +66,17 @@ export async function studentRoutes(c){
    else{const b=await body(req),reason=typeof b.reason==='string'?b.reason.trim():'';check(reason&&reason.length<=1500,400,'Informe um motivo de até 1500 caracteres.');check(m==='POST'?!r.reason:!!r.reason,409,'Atualize a lista de justificativas.');run('UPDATE student_lessons SET reason=? WHERE id=?',reason,id)}
    return done(200,lessons().find(x=>x.id===id))
  }
- if(action==='camera-demo'&&m==='POST'){
-   throttle(req);const b=await body(req);check(b.demo===true,400,'Confirme que esta é uma chamada de demonstração.');
-   check(run("UPDATE student_lessons SET status='presente',demo_confirmed_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND status='pendente' AND date=?",id,u.id,today()).changes,409,'Aula encerrada ou presença já registrada.');
-   return done(200,lessons().find(x=>x.id===id))
+ if(action==='camera-demo'&&m==='POST')throw error(410,'A webcam agora apenas demonstra detecção. Confirme a aula com um rosto fictício cadastrado.');
+ if(action==='face-demo'&&m==='POST'){
+   throttle(req);const b=await body(req);
+   check(Object.keys(b).length===1&&typeof b.sampleId==='string'&&sample(b.sampleId),400,'Apenas amostras fictícias do catálogo são aceitas.');
+   const enrolled=get('SELECT sample_id FROM student_synthetic_face WHERE user_id=?',u.id);
+   check(enrolled&&sample(enrolled.sample_id),409,'Cadastre um rosto fictício primeiro.');
+   check(r.status==='pendente'&&r.date===today(),409,'Aula encerrada ou presença já registrada.');
+   const result=compare(sample(enrolled.sample_id),sample(b.sampleId));
+   check(result.match,403,'A amostra fictícia não corresponde ao cadastro. Presença não registrada.');
+   check(run("UPDATE student_lessons SET status='presente',synthetic_confirmed_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND status='pendente' AND date=?",id,u.id,today()).changes,409,'Aula encerrada ou presença já registrada.');
+   return done(200,{lesson:lessons().find(x=>x.id===id),comparison:result,mode:'synthetic_demo'})
  }
  check(m==='POST'&&['options','verify'].includes(action),404,'Rota não encontrada.');throttle(req);
  check(r.status==='pendente'&&r.date===today(),409,'Aula encerrada ou presença já registrada.');

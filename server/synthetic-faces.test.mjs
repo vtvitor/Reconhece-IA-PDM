@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {samples,sample,compare} from './synthetic-faces.mjs';
+test('synthetic samples: same robot accepted, other robots refused',()=>{assert.equal(samples.length,6);for(const a of ['A','B','C'])for(const b of ['A','B','C'])assert.equal(compare(sample(a+'-original'),sample(b+'-alternativo')).match,a===b);assert.equal(sample('photo'),undefined)});
