@@ -26,7 +26,30 @@ $('nav').onclick=async e=>{const p=e.target.dataset.page;if(!p)return;stopMedia(
 function render(){if(!session)return;stopMedia();page.replaceChildren();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===current));({home,attendance,calendar,checkin,faceProfile:localFaceProfile,devices,notice}[current])()}
 function home(){const p=records.filter(r=>r.status==='presente').length,f=records.filter(r=>r.status==='falta').length;page.append(node('h2','Painel de frequência'));const grid=node('div',undefined,'grid');for(const [name,val] of [['Frequência geral',p+f?(100*p/(p+f)).toFixed(1)+'%':'—'],['Presenças',p],['Faltas',f],['Pendentes',records.length-p-f]])grid.append(card(node('h3',name),node('div',val,'metric')));page.append(grid);for(const subject of [...new Set(records.map(r=>r.subject))]){const a=records.filter(r=>r.subject===subject),x=a.filter(r=>r.status==='presente').length,y=a.filter(r=>r.status==='falta').length,b=node('div',undefined,'bar'),s=node('span');s.style.width=(x+y?100*x/(x+y):0)+'%';b.append(s);page.append(card(node('h3',subject),node('p',x+' presenças · '+y+' faltas'),...(x+y?[b]:[])))}if(!records.length)page.append(card(node('h3','Comece a demonstração'),node('p','Crie aulas fictícias de hoje e uma falta de exemplo para testar o sistema.'),btn('Iniciar aulas de demonstração',()=>mutate('/api/student/demo','POST',{}))));else page.append(btn('Carregar aulas de hoje (demo)',()=>mutate('/api/student/demo','POST',{}),'secondary'));page.append(btn('Atualizar',async()=>{await refresh();render()},'secondary'))}
 function rowCard(r){return card(node('h3',r.subject+' · '+dateLabel(r.date)),node('p','Aula de demonstração'),node('p',r.status.toUpperCase()+(r.verified_at?' · dispositivo verificado':r.local_face_demo_at?' · comparação local (demo, não auditada)':r.synthetic_confirmed_at?' · comparação fictícia (demo)':r.demo_confirmed_at?' · câmera (demo, sem verificação de identidade)':''),r.status),...(r.reason?[node('p','Justificativa enviada: '+r.reason)]:[]))}
-function attendance(){page.append(node('h2','Minha frequência'),node('p','Acompanhe presenças e justifique faltas. Neste protótipo, justificativas ficam pendentes de revisão.'));for(const r of records){const c=rowCard(r),path='/api/student/lessons/'+r.id+'/justification';if(r.status==='falta'){const t=node('textarea');t.name='reason';t.required=true;t.maxLength=1500;t.value=r.reason||'';c.append(form([append(node('label','Motivo da falta (fictício)'),t)],r.reason?'Editar justificativa':'Enviar justificativa',b=>mutate(path,r.reason?'PUT':'POST',b)));if(r.reason)c.append(btn('Excluir justificativa',()=>{if(confirm('Excluir esta justificativa?'))return mutate(path,'DELETE')},'danger'))}page.append(c)}if(!records.length)page.append(node('p','Inicie as aulas de demonstração na página inicial.'))}
+function attendance(){
+ page.append(node('h2','Minha frequência'),node('p','Acompanhe presenças e justifique faltas. Neste protótipo, justificativas ficam pendentes de revisão.'));
+ for(const r of records){
+  const c=rowCard(r),path='/api/student/lessons/'+r.id+'/justification';
+  if(r.status==='falta'){
+   const controls=node('div');
+   function showForm(){
+    const t=node('textarea');t.name='reason';t.required=true;t.maxLength=1500;t.value=r.reason||'';
+    controls.replaceChildren(form([append(node('label','Motivo da falta (fictício)'),t)],r.reason?'Salvar alteração':'Enviar justificativa',b=>mutate(path,r.reason?'PUT':'POST',b)));
+    if(r.reason)controls.append(btn('Cancelar',showSaved,'secondary'));
+    t.focus();
+   }
+   function showSaved(){controls.replaceChildren(btn('Editar justificativa',showForm,'secondary'))}
+   if(r.reason)showSaved();
+   else{
+    const t=node('textarea');t.name='reason';t.required=true;t.maxLength=1500;
+    controls.append(form([append(node('label','Motivo da falta (fictício)'),t)],'Enviar justificativa',b=>mutate(path,'POST',b)));
+   }
+   c.append(controls)
+  }
+  page.append(c)
+ }
+ if(!records.length)page.append(node('p','Inicie as aulas de demonstração na página inicial.'))
+}
 function decode64(s){const t=s.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(t.padEnd(Math.ceil(t.length/4)*4,'=')),c=>c.charCodeAt(0))}
 function encode64(b){let s='';for(const c of new Uint8Array(b))s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 async function credential(options,registration){
