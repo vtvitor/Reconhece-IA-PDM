@@ -22,16 +22,25 @@ function clearSession(){stopMedia();clearInterval(noticeTimer);noticeTimer=null;
 $('logout').onclick=async()=>{try{await api('/api/logout','POST')}catch{}finally{clearSession();msg('Sessão encerrada.')}};
 async function refresh(){records=await api('/api/student/lessons');return records}
 async function mutate(path,method,body){await api(path,method,body);await refresh();render();msg('Registro salvo no banco de dados.')}
-$('nav').onclick=async e=>{const p=e.target.dataset.page;if(!p)return;stopMedia();current=p;msg();try{if(['home','attendance','calendar','checkin','notice'].includes(p))await refresh();render()}catch(e){fail(e)}};
-function render(){if(!session)return;stopMedia();page.replaceChildren();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===current));({home,attendance,calendar,checkin,faceProfile:localFaceProfile,devices,notice}[current])()}
-function home(){const p=records.filter(r=>r.status==='presente').length,f=records.filter(r=>r.status==='falta').length;page.append(node('h2','Painel de frequência'));const grid=node('div',undefined,'grid');for(const [name,val] of [['Frequência geral',p+f?(100*p/(p+f)).toFixed(1)+'%':'—'],['Presenças',p],['Faltas',f],['Pendentes',records.length-p-f]])grid.append(card(node('h3',name),node('div',val,'metric')));page.append(grid);for(const subject of [...new Set(records.map(r=>r.subject))]){const a=records.filter(r=>r.subject===subject),x=a.filter(r=>r.status==='presente').length,y=a.filter(r=>r.status==='falta').length,b=node('div',undefined,'bar'),s=node('span');s.style.width=(x+y?100*x/(x+y):0)+'%';b.append(s);page.append(card(node('h3',subject),node('p',x+' presenças · '+y+' faltas'),...(x+y?[b]:[])))}if(!records.length)page.append(card(node('h3','Comece a demonstração'),node('p','Crie aulas fictícias de hoje e uma falta de exemplo para testar o sistema.'),btn('Iniciar aulas de demonstração',()=>mutate('/api/student/demo','POST',{}))));else page.append(btn('Carregar aulas de hoje (demo)',()=>mutate('/api/student/demo','POST',{}),'secondary'));page.append(btn('Atualizar',async()=>{await refresh();render()},'secondary'))}
-function rowCard(r){return card(node('h3',r.subject+' · '+dateLabel(r.date)),node('p','Aula de demonstração'),node('p',r.status.toUpperCase()+(r.verified_at?' · dispositivo verificado':r.local_face_demo_at?' · comparação local (demo, não auditada)':r.synthetic_confirmed_at?' · comparação fictícia (demo)':r.demo_confirmed_at?' · câmera (demo, sem verificação de identidade)':''),r.status),...(r.reason?[node('p','Justificativa enviada: '+r.reason)]:[]))}
+$('nav').onclick=async e=>{const p=e.target.closest('button[data-page]')?.dataset.page;if(!p)return;stopMedia();current=p;msg();try{if(['home','attendance','calendar','checkin','notice'].includes(p))await refresh();render()}catch(e){fail(e)}};
+function render(){if(!session)return;stopMedia();page.replaceChildren();document.querySelectorAll('#nav button').forEach(b=>{const active=b.dataset.page===current;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});({home,attendance,calendar,checkin,faceProfile:localFaceProfile,devices,notice,map:locationPage}[current])()}
+function home(){const p=records.filter(r=>r.status==='presente').length,f=records.filter(r=>r.status==='falta').length;page.append(node('h2','Painel de frequência'));const grid=node('div',undefined,'grid metric-grid');for(const [name,val] of [['Frequência geral',p+f?(100*p/(p+f)).toFixed(1)+'%':'—'],['Presenças',p],['Faltas',f],['Pendentes',records.length-p-f]])grid.append(card(node('h3',name),node('div',val,'metric')));page.append(grid);for(const subject of [...new Set(records.map(r=>r.subject))]){const a=records.filter(r=>r.subject===subject),x=a.filter(r=>r.status==='presente').length,y=a.filter(r=>r.status==='falta').length,b=node('div',undefined,'bar'),s=node('span');s.style.width=(x+y?100*x/(x+y):0)+'%';b.append(s);page.append(card(node('h3',subject),node('p',x+' presenças · '+y+' faltas'),...(x+y?[b]:[])))}if(!records.length)page.append(card(node('h3','Comece a demonstração'),node('p','Crie aulas fictícias de hoje e uma falta de exemplo para testar o sistema.'),btn('Iniciar aulas de demonstração',()=>mutate('/api/student/demo','POST',{}))));else page.append(btn('Carregar aulas de hoje (demo)',()=>mutate('/api/student/demo','POST',{}),'secondary'));page.append(btn('Atualizar',async()=>{await refresh();render()},'secondary'))}
+function rowCard(r){
+ const c=card();c.classList.add('lesson-card','status-'+r.status);
+ const info=append(node('div'),node('h3',r.subject),node('div',dateLabel(r.date)+' · Aula de demonstração','lesson-meta'));
+ const labels={presente:'Presente',falta:'Falta',pendente:'Pendente'};
+ c.append(append(node('div',undefined,'lesson-head'),info,node('span',labels[r.status]||r.status,'status-pill '+r.status)));
+ const method=r.verified_at?'Dispositivo verificado':r.local_face_demo_at?'Comparação facial local · demonstração não auditada':r.synthetic_confirmed_at?'Comparação fictícia · demonstração':r.demo_confirmed_at?'Câmera · sem verificação de identidade':null;
+ if(method)c.append(node('p',method,'verification-note'));
+ if(r.reason)c.append(append(node('div',undefined,'justification'),node('strong','Justificativa enviada · aguarda revisão'),node('p',r.reason)));
+ return c
+}
 function attendance(){
  page.append(node('h2','Minha frequência'),node('p','Acompanhe presenças e justifique faltas. Neste protótipo, justificativas ficam pendentes de revisão.'));
  for(const r of records){
   const c=rowCard(r),path='/api/student/lessons/'+r.id+'/justification';
   if(r.status==='falta'){
-   const controls=node('div');
+   const controls=node('div',undefined,'just-controls');
    function showForm(){
     const t=node('textarea');t.name='reason';t.required=true;t.maxLength=1500;t.value=r.reason||'';
     controls.replaceChildren(form([append(node('label','Motivo da falta (fictício)'),t)],r.reason?'Salvar alteração':'Enviar justificativa',b=>mutate(path,r.reason?'PUT':'POST',b)));
@@ -150,6 +159,34 @@ function checkin(){page.append(node('h2','Registrar presença'),node('p','Seleci
  for(const r of records.filter(r=>r.status==='pendente'))page.append(card(node('h3',r.subject),node('p',dateLabel(r.date)),append(node('div',undefined,'actions'),btn('Confirmar presença com meu rosto',()=>launchLocalFace(r)))));
  if(!records.some(r=>r.status==='pendente'))page.append(node('p','Nenhuma aula pendente. Carregue as aulas de demonstração na página inicial.'))}
 window.addEventListener('pagehide',stopMedia);
-function calendar(){const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),end=new Date(y,m+1,0).getDate(),grid=node('div',undefined,'days');for(const d of ['D','S','T','Q','Q','S','S'])grid.append(node('strong',d));for(let i=0;i<first.getDay();i++)grid.append(node('span'));for(let i=1;i<=end;i++){const date=day(new Date(y,m,i));grid.append(btn(String(i),()=>{selectedDate=date;render()},records.some(r=>r.date===date)||selectedDate===date?'marked':''))}page.append(node('h2','Calendário'),card(append(node('div',undefined,'actions'),btn('‹',()=>{month=new Date(y,m-1,1);render()}),node('strong',month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})),btn('›',()=>{month=new Date(y,m+1,1);render()})),grid),node('h3',dateLabel(selectedDate)));const a=records.filter(r=>r.date===selectedDate);for(const r of a)page.append(rowCard(r));if(!a.length)page.append(node('p','Sem chamadas nesta data.'))}
+function calendar(){const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),end=new Date(y,m+1,0).getDate(),grid=node('div',undefined,'days');for(const d of ['D','S','T','Q','Q','S','S'])grid.append(node('strong',d));for(let i=0;i<first.getDay();i++)grid.append(node('span'));for(let i=1;i<=end;i++){const date=day(new Date(y,m,i));grid.append(btn(String(i),()=>{selectedDate=date;render()},records.some(r=>r.date===date)||selectedDate===date?'marked':''))}page.append(node('h2','Calendário'),card(append(node('div',undefined,'actions calendar-heading'),btn('‹',()=>{month=new Date(y,m-1,1);render()}),node('strong',month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})),btn('›',()=>{month=new Date(y,m+1,1);render()})),grid),node('h3',dateLabel(selectedDate)));const a=records.filter(r=>r.date===selectedDate);for(const r of a)page.append(rowCard(r));if(!a.length)page.append(node('p','Sem chamadas nesta data.','empty-state'))}
+function locationPage(){
+ const epoch=mediaEpoch,uid=session.user.id,valid=()=>current==='map'&&mediaEpoch===epoch&&session?.user.id===uid;
+ page.append(node('h2','Localização da chamada'),node('p','Consulte sua localização atual antes de registrar a presença. Esta consulta é opcional e não comprova que você está na escola. Não há rastreamento nem envio de coordenadas à API.'));
+ const result=node('div'),status=node('p','Localização ainda não consultada.'),panel=card(node('h3','Minha localização'),status);
+ function clear(){result.replaceChildren();status.textContent='Localização removida desta tela.'}
+ const locate=btn('Consultar minha localização',()=>new Promise((resolve,reject)=>{
+  if(!window.isSecureContext||!navigator.geolocation){reject(Error('Localização indisponível. Abra o endereço local em um navegador autorizado.'));return}
+  status.textContent='Solicitando permissão e consultando localização…';result.replaceChildren();
+  navigator.geolocation.getCurrentPosition(({coords})=>{
+   if(!valid()){resolve();return}
+   const lat=coords.latitude,lon=coords.longitude,accuracy=coords.accuracy;
+   status.textContent='Localização consultada. Não foi salva no servidor.';
+   const readout=append(node('div',undefined,'location-readout'),node('strong','Posição aproximada'),node('p','Precisão estimada: '+Math.round(accuracy)+' m'),node('p','Coordenadas: '+lat.toFixed(4)+', '+lon.toFixed(4)));
+   const mapArea=node('div');
+   const showMap=btn('Exibir mapa OpenStreetMap',()=>{
+    if(!valid())return;
+    const padding=.012,box=[Math.max(-180,lon-padding),Math.max(-85,lat-padding),Math.min(180,lon+padding),Math.min(85,lat+padding)];
+    const frame=node('iframe');frame.className='map-frame';frame.title='Mapa da localização consultada';frame.referrerPolicy='no-referrer';frame.loading='lazy';
+    const query=new URLSearchParams({bbox:box.join(','),layer:'mapnik',marker:lat+','+lon});
+    frame.src='https://www.openstreetmap.org/export/embed.html?'+query.toString();
+    const link=node('a','Abrir mapa em outra aba');link.href='https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=16/'+lat+'/'+lon;link.target='_blank';link.rel='noopener noreferrer';
+    mapArea.replaceChildren(frame,link,node('p','Mapa e dados © colaboradores do OpenStreetMap.'));
+   },'secondary');
+   result.replaceChildren(readout,node('p','Ao exibir o mapa, as coordenadas são enviadas ao OpenStreetMap para posicionar o marcador. Faça isso apenas se concordar.'),append(node('div',undefined,'actions'),showMap,btn('Limpar localização',clear,'secondary')),mapArea);resolve();
+  },e=>{if(valid())status.textContent='Não foi possível consultar a localização. '+(e.code===1?'Permissão negada.':e.code===2?'Posição indisponível.':'Tempo de consulta excedido.');resolve()},{enableHighAccuracy:false,timeout:12000,maximumAge:0})
+ }));
+ panel.append(locate,result);page.append(panel,btn('Ir para registrar presença',()=>{current='checkin';render()},'secondary'));
+}
 function notice(){page.append(node('h2','Avisos acadêmicos'));const pending=records.filter(r=>r.status==='pendente').length,absent=records.filter(r=>r.status==='falta'&&!r.reason).length;page.append(card(node('h3','Aulas a confirmar'),node('p',pending+' chamada(s) pendente(s).'),btn('Registrar presença',()=>{current='checkin';render()})),card(node('h3','Faltas sem justificativa'),node('p',absent+' falta(s) sem justificativa.'),btn('Ver frequência',()=>{current='attendance';render()})));page.append(btn('Atualizar avisos',async()=>{await refresh();render()},'secondary'))}
 (async()=>{authMode();try{const saved=JSON.parse(sessionStorage.getItem(KEY)||'null');if(saved?.token){session=saved;await api('/api/me');showApp();await refresh();render()}}catch(e){clearSession();fail(e)}})();

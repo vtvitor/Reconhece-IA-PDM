@@ -34,7 +34,7 @@ export function cameraForm({host,user,mode,onSave,onBack,onCleanup,onError}){
  assertLocal();const box=el('div');box.className='card';const video=el('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.className='camera-preview';
  const frame=el('div');frame.className='camera-frame';frame.append(video);
  const status=el('p','A câmera ainda está desligada.');
- const permission=el('label'),consent=el('input');consent.type='checkbox';consent.style.width='auto';permission.append(consent,document.createTextNode(' Estou em um dispositivo pessoal autorizado, uso somente meu rosto e entendo que este é um teste local.'));
+ const permission=el('label'),consent=el('input');permission.style.display='block';consent.type='checkbox';consent.style.width='auto';permission.append(consent,document.createTextNode(' Estou em um dispositivo pessoal autorizado, uso somente meu rosto e entendo que este é um teste local.'));
  const password=el('input');password.type='password';password.minLength=12;password.maxLength=128;password.autocomplete='off';password.placeholder=mode==='register'?'Crie uma frase secreta (12+ caracteres)':'Digite a mesma frase do cadastro';
  const label=el('label','Frase secreta local (não é enviada ao servidor)');label.append(password);
  const open=el('button','Abrir câmera'),snap=el('button',mode==='register'?'Capturar e cadastrar':'Capturar e comparar'),back=el('button','Cancelar');back.className='secondary';snap.disabled=true;

@@ -61,7 +61,7 @@ async function route(req,res){const path=new URL(req.url,'http://localhost').pat
   if((m==='GET'||m==='HEAD')&&Object.hasOwn(webFiles,path)){
     const [filename,type]=webFiles[path];
     const content=readFileSync(new URL('../web/'+filename,import.meta.url));
-    res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':'no-referrer'});
+    res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src https://www.openstreetmap.org; frame-ancestors 'none'",'Referrer-Policy':'no-referrer'});
     return res.end(m==='HEAD'?undefined:content);
   }
   if(m==='GET'&&path==='/health')return send(res,200,{ok:true,database:'sqlite'});
