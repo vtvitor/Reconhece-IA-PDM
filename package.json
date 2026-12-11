@@ -8,7 +8,8 @@
     "ios": "expo start --ios",
     "web": "node --env-file-if-exists=.env server/index.mjs",
     "api": "node --env-file-if-exists=.env server/index.mjs",
-    "test:api": "node --test server/api.test.mjs"
+    "test:api": "node --test server/api.test.mjs",
+    "check:face": "node server/check-face.mjs"
   },
   "dependencies": {
     "@react-navigation/drawer": "^7.9.8",

@@ -13,3 +13,6 @@ Pare a API antiga com Ctrl+C e execute `git pull origin main`, `npm install`, `n
 A biblioteca @vladmandic/face-api carrega os modelos do pacote npm local; não é uma API externa de fotos. Não instale em computadores bloqueados nem contorne políticas da escola. Para alunos reais, seria necessária revisão de privacidade, segurança, consentimento e autorização da escola. As chamadas são fictícias.
  
 Testes: `npm run test:api`. O teste com webcam depende do hardware e deve ser feito em navegador autorizado. A versão mobile legada não implementa este fluxo.
+
+## Diagnóstico facial
+Execute `npm run check:face` após `npm install` para verificar a biblioteca e os três modelos locais. Abra a webcam em Meu rosto, aguarde o status Pronto e só então capture. Em caso de falha, a interface informa se foi permissão, webcam, biblioteca ou carregamento de modelo.
