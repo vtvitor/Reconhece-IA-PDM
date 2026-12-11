@@ -34,7 +34,7 @@ export function cameraForm({host,user,mode,onSave,onBack,onCleanup,onError}){
  assertLocal();const box=el('div');box.className='card';const video=el('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.className='camera-preview';
  const frame=el('div');frame.className='camera-frame';frame.append(video);
  const status=el('p','A câmera ainda está desligada.');
- const permission=el('label'),consent=el('input');permission.style.display='block';consent.type='checkbox';consent.style.width='auto';permission.append(consent,document.createTextNode(' Estou em um dispositivo pessoal autorizado, uso somente meu rosto e entendo que este é um teste local.'));
+ const permission=el('label'),consent=el('input');permission.style.display='block';consent.type='checkbox';consent.style.width='auto';permission.append(consent,document.createTextNode(' Autorizo o uso local do meu rosto neste dispositivo pessoal, apenas para teste.'));
  const password=el('input');password.type='password';password.minLength=12;password.maxLength=128;password.autocomplete='off';password.placeholder=mode==='register'?'Crie uma frase secreta (12+ caracteres)':'Digite a mesma frase do cadastro';
  const label=el('label','Frase secreta local (não é enviada ao servidor)');label.append(password);
  const open=el('button','Abrir câmera'),snap=el('button',mode==='register'?'Capturar e cadastrar':'Capturar e comparar'),back=el('button','Cancelar');back.className='secondary';snap.disabled=true;
@@ -49,12 +49,12 @@ export function cameraForm({host,user,mode,onSave,onBack,onCleanup,onError}){
   busy=true;open.disabled=true;
   try{
    assertLocal();if(!navigator.mediaDevices?.getUserMedia)throw Error('Webcam indisponível neste navegador.');
-   status.textContent='1/2 — Solicitando permissão para a webcam…';
+   status.textContent='Solicitando acesso à câmera…';
    let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false})}
    catch(e){throw Error(({NotAllowedError:'Permissão da câmera negada. Se for bloqueio da escola, consulte o responsável.',NotFoundError:'Nenhuma webcam encontrada.',NotReadableError:'A webcam está ocupada ou indisponível.'})[e.name]||e.message)}
    if(closed){st.getTracks().forEach(t=>t.stop());return}
    stream=st;video.srcObject=st;await video.play();if(closed)return;
-   status.textContent='2/2 — Webcam aberta. Carregando os modelos faciais…';
+   status.textContent='Preparando comparação facial…';
    faceapi=await models();if(closed)return;
    snap.disabled=false;status.textContent=mode==='register'?'Pronto. Crie sua frase secreta e clique em Capturar e cadastrar.':'Pronto. Digite a mesma frase secreta e clique em Capturar e comparar.';
   }catch(e){stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;error(e);if(!closed)open.disabled=false}

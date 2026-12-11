@@ -24,26 +24,26 @@ async function refresh(){records=await api('/api/student/lessons');return record
 async function mutate(path,method,body){await api(path,method,body);await refresh();render();msg('Registro salvo no banco de dados.')}
 $('nav').onclick=async e=>{const p=e.target.closest('button[data-page]')?.dataset.page;if(!p)return;stopMedia();current=p;msg();try{if(['home','attendance','calendar','checkin','notice'].includes(p))await refresh();render()}catch(e){fail(e)}};
 function render(){if(!session)return;stopMedia();page.replaceChildren();document.querySelectorAll('#nav button').forEach(b=>{const active=b.dataset.page===current;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});({home,attendance,calendar,checkin,faceProfile:localFaceProfile,devices,notice,map:locationPage}[current])()}
-function home(){const p=records.filter(r=>r.status==='presente').length,f=records.filter(r=>r.status==='falta').length;page.append(node('h2','Painel de frequência'));const grid=node('div',undefined,'grid metric-grid');for(const [name,val] of [['Frequência geral',p+f?(100*p/(p+f)).toFixed(1)+'%':'—'],['Presenças',p],['Faltas',f],['Pendentes',records.length-p-f]])grid.append(card(node('h3',name),node('div',val,'metric')));page.append(grid);for(const subject of [...new Set(records.map(r=>r.subject))]){const a=records.filter(r=>r.subject===subject),x=a.filter(r=>r.status==='presente').length,y=a.filter(r=>r.status==='falta').length,b=node('div',undefined,'bar'),s=node('span');s.style.width=(x+y?100*x/(x+y):0)+'%';b.append(s);page.append(card(node('h3',subject),node('p',x+' presenças · '+y+' faltas'),...(x+y?[b]:[])))}if(!records.length)page.append(card(node('h3','Comece a demonstração'),node('p','Crie aulas fictícias de hoje e uma falta de exemplo para testar o sistema.'),btn('Iniciar aulas de demonstração',()=>mutate('/api/student/demo','POST',{}))));else page.append(btn('Carregar aulas de hoje (demo)',()=>mutate('/api/student/demo','POST',{}),'secondary'));page.append(btn('Atualizar',async()=>{await refresh();render()},'secondary'))}
+function home(){const p=records.filter(r=>r.status==='presente').length,f=records.filter(r=>r.status==='falta').length;page.append(node('h2','Painel de frequência'));const grid=node('div',undefined,'grid metric-grid');for(const [name,val] of [['Frequência geral',p+f?(100*p/(p+f)).toFixed(1)+'%':'—'],['Presenças',p],['Faltas',f],['Pendentes',records.length-p-f]])grid.append(card(node('h3',name),node('div',val,'metric')));page.append(grid);for(const subject of [...new Set(records.map(r=>r.subject))]){const a=records.filter(r=>r.subject===subject),x=a.filter(r=>r.status==='presente').length,y=a.filter(r=>r.status==='falta').length,b=node('div',undefined,'bar'),s=node('span');s.style.width=(x+y?100*x/(x+y):0)+'%';b.append(s);page.append(card(node('h3',subject),node('p',x+' presenças · '+y+' faltas'),...(x+y?[b]:[])))}if(!records.length)page.append(card(node('h3','Nenhuma aula cadastrada'),node('p','Carregue as aulas de teste para iniciar o acompanhamento.'),btn('Carregar aulas de teste',()=>mutate('/api/student/demo','POST',{}))));else page.append(btn('Carregar aulas de hoje',()=>mutate('/api/student/demo','POST',{}),'secondary'));page.append(btn('Atualizar',async()=>{await refresh();render()},'secondary'))}
 function rowCard(r){
  const c=card();c.classList.add('lesson-card','status-'+r.status);
- const info=append(node('div'),node('h3',r.subject),node('div',dateLabel(r.date)+' · Aula de demonstração','lesson-meta'));
+ const info=append(node('div'),node('h3',r.subject),node('div',dateLabel(r.date),'lesson-meta'));
  const labels={presente:'Presente',falta:'Falta',pendente:'Pendente'};
  c.append(append(node('div',undefined,'lesson-head'),info,node('span',labels[r.status]||r.status,'status-pill '+r.status)));
- const method=r.verified_at?'Dispositivo verificado':r.local_face_demo_at?'Comparação facial local · demonstração não auditada':r.synthetic_confirmed_at?'Comparação fictícia · demonstração':r.demo_confirmed_at?'Câmera · sem verificação de identidade':null;
+ const method=r.verified_at?'Dispositivo verificado':r.local_face_demo_at?'Comparação facial local':r.synthetic_confirmed_at?'Amostra de teste':r.demo_confirmed_at?'Câmera · sem verificação de identidade':null;
  if(method)c.append(node('p',method,'verification-note'));
  if(r.reason)c.append(append(node('div',undefined,'justification'),node('strong','Justificativa enviada · aguarda revisão'),node('p',r.reason)));
  return c
 }
 function attendance(){
- page.append(node('h2','Minha frequência'),node('p','Acompanhe presenças e justifique faltas. Neste protótipo, justificativas ficam pendentes de revisão.'));
+ page.append(node('h2','Minha frequência'),node('p','Consulte suas presenças e faltas e envie justificativas.'));
  for(const r of records){
   const c=rowCard(r),path='/api/student/lessons/'+r.id+'/justification';
   if(r.status==='falta'){
    const controls=node('div',undefined,'just-controls');
    function showForm(){
     const t=node('textarea');t.name='reason';t.required=true;t.maxLength=1500;t.value=r.reason||'';
-    controls.replaceChildren(form([append(node('label','Motivo da falta (fictício)'),t)],r.reason?'Salvar alteração':'Enviar justificativa',b=>mutate(path,r.reason?'PUT':'POST',b)));
+    controls.replaceChildren(form([append(node('label','Motivo da falta'),t)],r.reason?'Salvar alteração':'Enviar justificativa',b=>mutate(path,r.reason?'PUT':'POST',b)));
     if(r.reason)controls.append(btn('Cancelar',showSaved,'secondary'));
     t.focus();
    }
@@ -51,13 +51,13 @@ function attendance(){
    if(r.reason)showSaved();
    else{
     const t=node('textarea');t.name='reason';t.required=true;t.maxLength=1500;
-    controls.append(form([append(node('label','Motivo da falta (fictício)'),t)],'Enviar justificativa',b=>mutate(path,'POST',b)));
+    controls.append(form([append(node('label','Motivo da falta'),t)],'Enviar justificativa',b=>mutate(path,'POST',b)));
    }
    c.append(controls)
   }
   page.append(c)
  }
- if(!records.length)page.append(node('p','Inicie as aulas de demonstração na página inicial.'))
+ if(!records.length)page.append(node('p','Nenhum registro de frequência.'))
 }
 function decode64(s){const t=s.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(t.padEnd(Math.ceil(t.length/4)*4,'=')),c=>c.charCodeAt(0))}
 function encode64(b){let s='';for(const c of new Uint8Array(b))s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
@@ -138,31 +138,31 @@ async function openCamera(r){
  }catch(e){if(valid()){stopMedia();status.textContent='Não foi possível abrir a chamada pela câmera. '+(e.name==='NotAllowedError'?'Permissão de câmera negada. Consulte o responsável pelo computador.':e.message);}}
 }
 async function localFaceProfile(){
- const epoch=mediaEpoch,user=session.user;page.append(node('h2','Meu rosto — teste local'),node('p','Cadastro individual e voluntário. Somente em computador pessoal autorizado: a referência facial fica criptografada neste navegador. A foto não é salva nem enviada. Não use em chamadas reais.'));
+ const epoch=mediaEpoch,user=session.user;page.append(node('h2','Meu rosto'),node('p','Cadastre seu rosto em um computador pessoal autorizado. A referência é criptografada neste navegador; nenhuma foto é armazenada ou enviada.'));
  try{const lib=await import('/web/local-face.mjs');if(epoch!==mediaEpoch||session?.user.id!==user.id)return;
- const registered=lib.enrolled(user);page.append(card(node('h3',registered?'Referência cadastrada neste navegador':'Nenhuma referência cadastrada'),btn(registered?'Recadastrar meu rosto':'Cadastrar meu rosto',()=>launchLocalFace(null)),...(registered?[btn('Apagar minha referência',()=>{if(confirm('Apagar definitivamente o cadastro facial local?')){lib.remove(user);render();msg('Referência local apagada.')}},'danger')]:[])));
+ const registered=lib.enrolled(user);page.append(card(node('h3',registered?'Cadastro facial ativo':'Cadastro facial pendente'),btn(registered?'Recadastrar meu rosto':'Cadastrar meu rosto',()=>launchLocalFace(null)),...(registered?[btn('Apagar minha referência',()=>{if(confirm('Apagar definitivamente o cadastro facial local?')){lib.remove(user);render();msg('Referência local apagada.')}},'danger')]:[])));
  }catch(e){fail(e)}
- page.append(btn('Usar exemplo fictício sem webcam',()=>{page.replaceChildren();faceProfile()},'secondary'))
+ // The synthetic test tools remain separate from the student interface.
 }
 async function launchLocalFace(lesson){
- stopMedia();const epoch=mediaEpoch,user=session.user;page.replaceChildren(node('h2',lesson?'Comparação facial local — demonstração':'Cadastrar meu rosto'),...(lesson?[node('h3',lesson.subject)]:[]),node('p','Apenas a referência da sua própria face será comparada. O resultado é um teste local, não uma prova de identidade ou de presença. Nenhum dado facial sai do navegador.'));
+ stopMedia();const epoch=mediaEpoch,user=session.user;page.replaceChildren(node('h2',lesson?'Confirmação facial':'Cadastrar meu rosto'),...(lesson?[node('h3',lesson.subject)]:[]),node('p','Use somente seu rosto. A comparação é local e não comprova identidade ou presença física.'));
  try{const lib=await import('/web/local-face.mjs');if(epoch!==mediaEpoch||session?.user.id!==user.id)return;
  if(lesson&&!lib.enrolled(user)){page.append(card(node('p','Cadastre sua referência neste navegador antes de comparar.'),btn('Cadastrar meu rosto',()=>{current='faceProfile';render()})));return}
  lib.cameraForm({host:page,user,mode:lesson?'compare':'register',onCleanup:fn=>{cameraCleanup=fn},onBack:()=>render(),onError:fail,onSave:async()=>{
   if(epoch!==mediaEpoch||session?.user.id!==user.id)return;
-  if(lesson){await api('/api/student/lessons/'+lesson.id+'/local-face-demo','POST',{demo:true});await refresh();render();msg('Comparação local aprovada. Presença de demonstração salva.')}
-  else{render();msg('Referência facial criptografada salva neste navegador.')}
+  if(lesson){await api('/api/student/lessons/'+lesson.id+'/local-face-demo','POST',{demo:true});await refresh();render();msg('Comparação aprovada. Registro de teste salvo.')}
+  else{render();msg('Cadastro facial concluído.')}
  }});
  }catch(e){fail(e);page.append(btn('Voltar',()=>render(),'secondary'))}
 }
-function checkin(){page.append(node('h2','Registrar presença'),node('p','Selecione uma aula. A comparação facial individual é local e demonstrativa. O servidor registra apenas a presença de teste, não recebe fotos nem características faciais.'),btn('Cadastrar meu rosto',()=>{current='faceProfile';render()},'secondary'));
+function checkin(){page.append(node('h2','Registrar presença'),node('p','Selecione a disciplina e confirme a presença pela câmera. Os dados faciais permanecem no navegador.'),btn('Cadastrar meu rosto',()=>{current='faceProfile';render()},'secondary'));
  for(const r of records.filter(r=>r.status==='pendente'))page.append(card(node('h3',r.subject),node('p',dateLabel(r.date)),append(node('div',undefined,'actions'),btn('Confirmar presença com meu rosto',()=>launchLocalFace(r)))));
- if(!records.some(r=>r.status==='pendente'))page.append(node('p','Nenhuma aula pendente. Carregue as aulas de demonstração na página inicial.'))}
+ if(!records.some(r=>r.status==='pendente'))page.append(node('p','Nenhuma aula pendente.'))}
 window.addEventListener('pagehide',stopMedia);
 function calendar(){const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),end=new Date(y,m+1,0).getDate(),grid=node('div',undefined,'days');for(const d of ['D','S','T','Q','Q','S','S'])grid.append(node('strong',d));for(let i=0;i<first.getDay();i++)grid.append(node('span'));for(let i=1;i<=end;i++){const date=day(new Date(y,m,i));grid.append(btn(String(i),()=>{selectedDate=date;render()},records.some(r=>r.date===date)||selectedDate===date?'marked':''))}page.append(node('h2','Calendário'),card(append(node('div',undefined,'actions calendar-heading'),btn('‹',()=>{month=new Date(y,m-1,1);render()}),node('strong',month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})),btn('›',()=>{month=new Date(y,m+1,1);render()})),grid),node('h3',dateLabel(selectedDate)));const a=records.filter(r=>r.date===selectedDate);for(const r of a)page.append(rowCard(r));if(!a.length)page.append(node('p','Sem chamadas nesta data.','empty-state'))}
 function locationPage(){
  const epoch=mediaEpoch,uid=session.user.id,valid=()=>current==='map'&&mediaEpoch===epoch&&session?.user.id===uid;
- page.append(node('h2','Localização da chamada'),node('p','Consulte sua localização atual antes de registrar a presença. Esta consulta é opcional e não comprova que você está na escola. Não há rastreamento nem envio de coordenadas à API.'));
+ page.append(node('h2','Localização da chamada'),node('p','Consulte sua posição no mapa. A localização é opcional, não valida a presença e não é armazenada.'));
  const result=node('div'),status=node('p','Localização ainda não consultada.'),panel=card(node('h3','Minha localização'),status);
  function clear(){result.replaceChildren();status.textContent='Localização removida desta tela.'}
  const locate=btn('Consultar minha localização',()=>new Promise((resolve,reject)=>{
