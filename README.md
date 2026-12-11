@@ -1,7 +1,7 @@
-# Reconhece AI — portal do aluno / comparação facial individual local
+# Reconhece AI — portal do aluno 
 
 ## Executar
-Pare a API antiga com Ctrl+C e execute `git pull origin main`, `npm install`, `npm run api`. Abra http://localhost:3001 no mesmo computador. Node.js 22.16+.
+`npm install`, `npm run api`. Abra http://localhost:3001 no mesmo computador. Node.js 22.16+.
 
 ## Teste pessoal voluntário
 1. Em computador pessoal autorizado, cadastre uma conta fictícia e inicie aulas de demonstração.
