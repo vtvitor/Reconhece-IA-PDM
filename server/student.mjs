@@ -28,7 +28,7 @@ export async function studentRoutes(c){
  if(path==='/api/student/devices'&&m==='GET')return done(200,devices().map(({id,created})=>({id,created})));
  if(path==='/api/student/devices/options'&&m==='POST'){
    throttle(req);const b=await body(req);check(passwordOK(b.password),403,'Senha incorreta.');const ks=devices();check(ks.length<5,409,'Limite de cinco chaves.');
-   const {generateRegistrationOptions}=await library(),options=await generateRegistrationOptions({rpName:'Reconhece AI',rpID:RP,userID:new TextEncoder().encode('student:'+u.id),userName:u.email,userDisplayName:u.name,timeout:60000,attestationType:'none',authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'required',userVerification:'required'},excludeCredentials:ks.map(k=>({id:k.id,transports:JSON.parse(k.transports)}))});
+   const {generateRegistrationOptions}=await library(),options=await generateRegistrationOptions({rpName:'Reconhece AI',rpID:RP,userID:new TextEncoder().encode('student:'+u.id),userName:u.email,userDisplayName:u.name,timeout:60000,attestationType:'none',authenticatorSelection:{residentKey:'required',userVerification:'required'},excludeCredentials:ks.map(k=>({id:k.id,transports:JSON.parse(k.transports)}))});
    save('register',0,options.challenge);return done(200,options)
  }
  if(path==='/api/student/devices/verify'&&m==='POST'){

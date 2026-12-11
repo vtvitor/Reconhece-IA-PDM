@@ -33,7 +33,7 @@ async function credential(options,registration){
  const pk={...options,challenge:decode64(options.challenge)};
  if(registration){pk.user={...pk.user,id:decode64(pk.user.id)};pk.excludeCredentials=(pk.excludeCredentials||[]).map(k=>({...k,id:decode64(k.id)}))}
  else pk.allowCredentials=(pk.allowCredentials||[]).map(k=>({...k,id:decode64(k.id)}));
- const c=registration?await navigator.credentials.create({publicKey:pk}):await navigator.credentials.get({publicKey:pk});if(!c)throw new Error('Verificação cancelada.');
+ let c;try{c=registration?await navigator.credentials.create({publicKey:pk}):await navigator.credentials.get({publicKey:pk})}catch(e){if(['NotAllowedError','NotSupportedError','ConstraintError'].includes(e.name))throw new Error('Verificação cancelada ou dispositivo incompatível. Escolha uma chave de acesso disponível em um dispositivo autorizado. Se a escola bloquear esse recurso, consulte o responsável de TI.');throw e}if(!c)throw new Error('Verificação cancelada.');
  if(typeof c.toJSON==='function')return c.toJSON();
  const r=c.response,response={clientDataJSON:encode64(r.clientDataJSON)};
  if(registration){response.attestationObject=encode64(r.attestationObject);if(r.getTransports)response.transports=r.getTransports()}
